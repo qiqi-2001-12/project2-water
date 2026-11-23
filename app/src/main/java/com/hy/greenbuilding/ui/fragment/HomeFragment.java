@@ -80,6 +80,8 @@ import com.hy.greenbuilding.mqtt.IGetMessageCallBack;
 import com.hy.greenbuilding.mqtt.MqttUploadManager;
 import com.hy.greenbuilding.mqtt.MyMqttService;
 import com.hy.greenbuilding.modbus.WaterUnitControl;
+import com.hy.greenbuilding.modbus.ModbusRtuManager;
+import com.hy.greenbuilding.mqtt.WaterUnitCloudMapper;
 import com.hy.greenbuilding.protocol.FunctionObject;
 import com.hy.greenbuilding.protocol.ResPonseInfo.CO2StatusInfo;
 import com.hy.greenbuilding.protocol.ResPonseInfo.CustomDataInfo;
@@ -2796,7 +2798,9 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             hxTopic.setSoftwareVersion(softwareVersion);
             byte[] hardwareVersion = {(byte) 0x00, (byte) version2};
             hxTopic.setHardwareVersion(hardwareVersion);
-            if (info.getOutTermType() == 1) {
+            if (ModbusRtuManager.getInstance().isCommunicationEnabled()) {
+                hxTopic.setOutTermChoice((byte) WaterUnitCloudMapper.OUTSIDE_TYPE);
+            } else if (info.getOutTermType() == 1) {
                 hxTopic.setOutTermChoice((byte) 0x01);
                 LowTempCommand lowTempCommand = new LowTempCommand(FunctionObject.GET_OUT_STATUS);
                 SpDataProcessor.getInstance().send(lowTempCommand);
@@ -3026,6 +3030,9 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
      * @param type
      */
     private void sendMqttRequest(String version, int type) {
+        if (ModbusRtuManager.getInstance().isCommunicationEnabled()) {
+            type = WaterUnitCloudMapper.OUTSIDE_TYPE;
+        }
         HyApplication.setControlVersion(version);
         MqttUploadInfo uploadInfo = new MqttUploadInfo();
         uploadInfo.setIp_addr(NetworkStatus.getLocalIpAddress(getActivity()));

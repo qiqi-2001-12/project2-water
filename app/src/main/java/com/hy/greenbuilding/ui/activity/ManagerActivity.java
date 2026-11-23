@@ -81,13 +81,16 @@ public class ManagerActivity extends BaseActivity {
     private List<String> testData;
     private ArrayAdapter<String> testDataAdapter;
     private int termType = 2;
-    private int termUiType = 2;
+    private int termUiType = 4;
     private static final int TERM_LOW_TEMP = 1;
     private static final int TERM_PV = 2;
     private static final int TERM_UP_TEMP = 3;
+    // 水系统仅使用独立的界面类型，主控板和云端仍沿用升温除湿协议类型 3。
+    private static final int TERM_WATER_UI = 4;
     private String mLowTemp = "低温增焓";
     private String mPV = "光伏";
     private String mUpTemp = "升温除湿";
+    private String mWater = "水系统";
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
@@ -105,12 +108,14 @@ public class ManagerActivity extends BaseActivity {
         SaveControlInfo controlData = getControlData();
         int type = controlData.getOutTermType();
         termType = type;
-        termUiType = getSavedTermUiType(type);
-        if (type == TERM_LOW_TEMP) {
+        termUiType = getSavedTermUiType();
+        if (termUiType == TERM_WATER_UI) {
+            mTitleSpinner.setText(mWater);
+        } else if (termUiType == TERM_LOW_TEMP) {
             mTitleSpinner.setText(mLowTemp);
-        } else if (type == TERM_PV) {
+        } else if (termUiType == TERM_PV) {
             mTitleSpinner.setText(mPV);
-        } else if (type == TERM_UP_TEMP) {
+        } else if (termUiType == TERM_UP_TEMP) {
             mTitleSpinner.setText(mUpTemp);
         }
     }
@@ -178,7 +183,10 @@ public class ManagerActivity extends BaseActivity {
         if (InputLimitUtil.isFastDoubleClick()) {
             return;
         }
-        if (mTitleSpinner.getText().toString().equals(mLowTemp)) {
+        if (mWater.equals(mTitleSpinner.getText().toString())) {
+            WaterUnitFragment fragment = new WaterUnitFragment();
+            fragment.show(getSupportFragmentManager(), "waterUnit");
+        } else if (mTitleSpinner.getText().toString().equals(mLowTemp)) {
             LowTempFragment fragment = new LowTempFragment();
             fragment.show(getSupportFragmentManager(), "lowTemp");
         } else if (mTitleSpinner.getText().toString().equals(mPV)) {
@@ -198,15 +206,6 @@ public class ManagerActivity extends BaseActivity {
         Intent intent = new Intent(ManagerActivity.this, MainGatewayActivity.class);
         intent.putExtra("main", "2");
         startActivity(intent);
-    }
-
-    @OnClick(R.id.li_water_unit)
-    public void onWaterUnitClick(View view) {
-        if (InputLimitUtil.isFastDoubleClick()) {
-            return;
-        }
-        WaterUnitFragment fragment = new WaterUnitFragment();
-        fragment.show(getSupportFragmentManager(), "waterUnit");
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
@@ -233,36 +232,34 @@ public class ManagerActivity extends BaseActivity {
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 String value = testData.get(position);
-                if (!value.equals(mTitleSpinner.getText())) {
-                    mTitleSpinner.setText(value);
-                    if (mTitleSpinner.getText().equals(mPV)) {
-                        ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);
-                        byte[] sendData = {(byte) 0x00, (byte) 0x02};
-                        controlCommand.setData(sendData);
-                        termType = TERM_PV;
-                        termUiType = TERM_PV;
-                        SpDataProcessor.getInstance().send(controlCommand);
-                    } else if (mTitleSpinner.getText().equals(mLowTemp)) {
-                        ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);
-                        byte[] sendData = {(byte) 0x00, (byte) 0x01};
-                        controlCommand.setData(sendData);
-                        termType = TERM_LOW_TEMP;
-                        termUiType = TERM_LOW_TEMP;
-                        SpDataProcessor.getInstance().send(controlCommand);
-                    } else if (mTitleSpinner.getText().equals(mUpTemp)) {
-                        ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);
-                        byte[] sendData = {(byte) 0x00, (byte) 0x03};
-                        controlCommand.setData(sendData);
-                        termType = TERM_UP_TEMP;
-                        termUiType = TERM_UP_TEMP;
-                        SpDataProcessor.getInstance().send(controlCommand);
-                    }
-
+                int selectedUiType;
+                if (mWater.equals(value)) {
+                    selectedUiType = TERM_WATER_UI;
+                } else if (mLowTemp.equals(value)) {
+                    selectedUiType = TERM_LOW_TEMP;
+                } else if (mUpTemp.equals(value)) {
+                    selectedUiType = TERM_UP_TEMP;
+                } else {
+                    selectedUiType = TERM_PV;
+                }
+                int selectedTermType = selectedUiType == TERM_WATER_UI
+                        ? TERM_UP_TEMP : selectedUiType;
+                boolean typeChanged = termUiType != selectedUiType || termType != selectedTermType;
+                mTitleSpinner.setText(value);
+                termUiType = selectedUiType;
+                // 界面选择独立保存，不依赖主控板应答，也不把界面类型 4 下发。
+                MySpUtil.setParam(ManagerActivity.this, MySpUtil.OUT_TERM_UI_TYPE, termUiType);
+                if (typeChanged) {
+                    termType = selectedTermType;
+                    ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);
+                    controlCommand.setData(new byte[]{(byte) 0x00, (byte) selectedTermType});
+                    SpDataProcessor.getInstance().send(controlCommand);
                 }
                 typeSelectPopup.dismiss();
             }
         });
-        typeSelectPopup = new PopupWindow(mTypeLv, 200, 260, true);
+        float density = getResources().getDisplayMetrics().density;
+        typeSelectPopup = new PopupWindow(mTypeLv, Math.round(200 * density), Math.round(280 * density), true);
         Drawable drawable = ContextCompat.getDrawable(this, R.drawable.btn_bg_common1);
         typeSelectPopup.setBackgroundDrawable(drawable);
         typeSelectPopup.setFocusable(true);
@@ -277,17 +274,24 @@ public class ManagerActivity extends BaseActivity {
 
     private void TestData() {
         testData = new ArrayList<>();
-        testData.add(mPV);
-        testData.add(mLowTemp);
+        testData.add(mWater);
         testData.add(mUpTemp);
+        testData.add(mLowTemp);
+        testData.add(mPV);
     }
 
     private boolean isUpTempMode(String value) {
         return mUpTemp.equals(value);
     }
 
-    private int getSavedTermUiType(int outTermType) {
-        return outTermType;
+    private int getSavedTermUiType() {
+        int savedType = (Integer) MySpUtil.getParam(ManagerActivity.this,
+                MySpUtil.OUT_TERM_UI_TYPE, TERM_WATER_UI);
+        if (savedType == TERM_LOW_TEMP || savedType == TERM_PV
+                || savedType == TERM_UP_TEMP || savedType == TERM_WATER_UI) {
+            return savedType;
+        }
+        return TERM_WATER_UI;
     }
 
     /**

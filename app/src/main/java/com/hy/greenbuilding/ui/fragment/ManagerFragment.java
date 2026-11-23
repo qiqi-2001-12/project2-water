@@ -125,13 +125,16 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
     private List<String> testData;
     private ArrayAdapter<String> testDataAdapter;
     private int termType = 2;
-    private int termUiType = 2;
+    private int termUiType = 4;
     private static final int TERM_LOW_TEMP = 1;
     private static final int TERM_PV = 2;
     private static final int TERM_UP_TEMP = 3;
+    // 水系统仅使用独立的界面类型，主控板和云端仍沿用升温除湿协议类型 3。
+    private static final int TERM_WATER_UI = 4;
     private String mLowTemp = "低温增焓";
     private String mPV = "光伏";
     private String mUpTemp = "升温除湿";
+    private String mWater = "水系统";
 
     @Nullable
     @Override
@@ -151,12 +154,14 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
         SaveControlInfo controlData = getControlData();
         int type = controlData.getOutTermType();
         termType = type;
-        termUiType = getSavedTermUiType(type);
-        if (type == TERM_LOW_TEMP) {
+        termUiType = getSavedTermUiType();
+        if (termUiType == TERM_WATER_UI) {
+            mTitleSpinner.setText(mWater);
+        } else if (termUiType == TERM_LOW_TEMP) {
             mTitleSpinner.setText(mLowTemp);
-        } else if (type == TERM_PV) {
+        } else if (termUiType == TERM_PV) {
             mTitleSpinner.setText(mPV);
-        } else if (type == TERM_UP_TEMP) {
+        } else if (termUiType == TERM_UP_TEMP) {
             mTitleSpinner.setText(mUpTemp);
         }
         set_power_switch.setOnCheckedChangeListener(this);
@@ -335,7 +340,10 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
         if (InputLimitUtil.isFastDoubleClick()) {
             return;
         }
-        if (mTitleSpinner.getText().toString().equals(mLowTemp)) {
+        if (mWater.equals(mTitleSpinner.getText().toString())) {
+            WaterUnitFragment fragment = new WaterUnitFragment();
+            fragment.show(getParentFragmentManager(), "waterUnit");
+        } else if (mTitleSpinner.getText().toString().equals(mLowTemp)) {
             LowTempFragment fragment = new LowTempFragment();
             fragment.show(getParentFragmentManager(), "lowTemp");
         } else if (mTitleSpinner.getText().toString().equals(mPV)) {
@@ -345,15 +353,6 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
             UpTempFragment fragment = new UpTempFragment();
             fragment.show(getParentFragmentManager(), "upTemp");
         }
-    }
-
-    @OnClick(R.id.li_water_unit)
-    public void onWaterUnitClick(View view) {
-        if (InputLimitUtil.isFastDoubleClick()) {
-            return;
-        }
-        WaterUnitFragment fragment = new WaterUnitFragment();
-        fragment.show(getParentFragmentManager(), "waterUnit");
     }
 
     @OnClick(R.id.li_gateway)
@@ -407,33 +406,34 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
             @Override
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 String value = testData.get(position);
-                if (!value.equals(mTitleSpinner.getText())) {
-                    mTitleSpinner.setText(value);
+                int selectedUiType;
+                if (mWater.equals(value)) {
+                    selectedUiType = TERM_WATER_UI;
+                } else if (mLowTemp.equals(value)) {
+                    selectedUiType = TERM_LOW_TEMP;
+                } else if (mUpTemp.equals(value)) {
+                    selectedUiType = TERM_UP_TEMP;
+                } else {
+                    selectedUiType = TERM_PV;
+                }
+                int selectedTermType = selectedUiType == TERM_WATER_UI
+                        ? TERM_UP_TEMP : selectedUiType;
+                boolean typeChanged = termUiType != selectedUiType || termType != selectedTermType;
+                mTitleSpinner.setText(value);
+                termUiType = selectedUiType;
+                // 界面选择独立保存，不依赖主控板应答，也不把界面类型 4 下发。
+                MySpUtil.setParam(getContext(), MySpUtil.OUT_TERM_UI_TYPE, termUiType);
+                if (typeChanged) {
+                    termType = selectedTermType;
                     ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);
-                    byte[] sendData = {(byte) 0x00, (byte) 0x02}; // 默认值
-
-                    if (mTitleSpinner.getText().equals(mPV)) {
-                        sendData = new byte[]{(byte) 0x00, (byte) 0x02};
-                        termType = TERM_PV;
-                        termUiType = TERM_PV;
-                    } else if (mTitleSpinner.getText().equals(mLowTemp)) {
-                        sendData = new byte[]{(byte) 0x00, (byte) 0x01};
-                        termType = TERM_LOW_TEMP;
-                        termUiType = TERM_LOW_TEMP;
-                    } else if (mTitleSpinner.getText().equals(mUpTemp)) {
-                        sendData = new byte[]{(byte) 0x00, (byte) 0x03};
-                        termType = TERM_UP_TEMP;
-                        termUiType = TERM_UP_TEMP;
-                    }
-
-                    controlCommand.setData(sendData);
+                    controlCommand.setData(new byte[]{(byte) 0x00, (byte) selectedTermType});
                     SpDataProcessor.getInstance().send(controlCommand);
                 }
                 typeSelectPopup.dismiss();
             }
         });
         int popupWidth = dpToPx(getContext(), 200);
-        int popupHeight = dpToPx(getContext(), 260);
+        int popupHeight = dpToPx(getContext(), 280);
         typeSelectPopup = new PopupWindow(mTypeLv, popupWidth, popupHeight, true);
 
         Drawable drawable = ContextCompat.getDrawable(getContext(), R.drawable.btn_bg_common1);
@@ -449,18 +449,25 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
 
     private void TestData() {
         testData = new ArrayList<>();
-        testData.add(mPV);
-        testData.add(mLowTemp);
+        testData.add(mWater);
         testData.add(mUpTemp);
+        testData.add(mLowTemp);
+        testData.add(mPV);
     }
 
     private boolean isUpTempMode(String value) {
         return mUpTemp.equals(value);
     }
 
-    private int getSavedTermUiType(int outTermType) {
-        if (getContext() == null) return outTermType;
-        return outTermType;
+    private int getSavedTermUiType() {
+        if (getContext() == null) return TERM_WATER_UI;
+        int savedType = (Integer) MySpUtil.getParam(getContext(),
+                MySpUtil.OUT_TERM_UI_TYPE, TERM_WATER_UI);
+        if (savedType == TERM_LOW_TEMP || savedType == TERM_PV
+                || savedType == TERM_UP_TEMP || savedType == TERM_WATER_UI) {
+            return savedType;
+        }
+        return TERM_WATER_UI;
     }
 
     /**

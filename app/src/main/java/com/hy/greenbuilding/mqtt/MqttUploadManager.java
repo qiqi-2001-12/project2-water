@@ -7,6 +7,8 @@ import androidx.annotation.Keep;
 import com.hy.greenbuilding.utils.Hex;
 import com.hy.greenbuilding.utils.PackageUtil;
 
+import java.util.Map;
+
 /**
  * 云端数据上报
  */
@@ -91,6 +93,12 @@ public class MqttUploadManager {
             currentType = 0;
         }
         currentType++;
+        boolean waterUnit = WaterUnitCloudBridge.isEnabled();
+        Map<Integer, Integer> waterValues = waterUnit ? WaterUnitCloudBridge.snapshot() : null;
+        if (waterUnit) {
+            WaterUnitCloudBridge.updateTopics(waterValues, mHFTopic, mHxTopic);
+        }
+        mHsTopic.updateTemperatureTopics(mHFTopic, mHxTopic);
         if (currentType == 1) {
             hdData = mHDTopic.getBytes();
             Log.i("info", "send length -HD--" + hdData.length);
@@ -108,6 +116,10 @@ public class MqttUploadManager {
                 e.printStackTrace();
             }
         } else if (currentType == 3) {
+            if (waterUnit && !WaterUnitCloudMapper.hasStatus(waterValues)) {
+                Log.i("info", "Skip water HF upload: no recent complete status snapshot");
+                return;
+            }
             hfData = mHFTopic.getBytes();
             Log.i("info", "send length -HF--" + hfData.length);
             try {
@@ -124,7 +136,13 @@ public class MqttUploadManager {
                 e.printStackTrace();
             }
         } else if (currentType == 5) {
-            hsData = mHsTopic.getHsData();
+            hsData = waterUnit
+                    ? mHsTopic.withMainControlTemperatures(WaterUnitCloudMapper.buildHs(waterValues))
+                    : mHsTopic.getHsData();
+            if (hsData == null) {
+                Log.i("info", "Skip water HS upload: no recent complete status snapshot");
+                return;
+            }
             Log.i("info", "send length -HS--" + hsData.length);
             try {
                 MyMqttService.publishGreen(hsData, "hy_1_" + PackageUtil.getSerialNumber(), "HS");

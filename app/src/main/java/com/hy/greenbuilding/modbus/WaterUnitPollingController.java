@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class WaterUnitPollingController {
     private static final WaterUnitPollingController INSTANCE = new WaterUnitPollingController();
     private static final long STATUS_POLL_INTERVAL_MS = 3000L;
+    private static final long SETTINGS_POLL_INTERVAL_MS = 60000L;
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean statusReading = new AtomicBoolean(false);
@@ -39,6 +40,8 @@ public final class WaterUnitPollingController {
         readSettings();
         scheduler.scheduleWithFixedDelay(this::readStatusCycle, 500L,
                 STATUS_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(this::readSettings, SETTINGS_POLL_INTERVAL_MS,
+                SETTINGS_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
 
     /**

@@ -23,6 +23,7 @@ public class MainControlInfo {
     public MainControlInfo(byte[] data){
         if(data != null && data.length >= byteLength){
             this.controlData = data;
+            MqttUploadManager.getInstance().getmHsTopic().updateMainControlTemperatures(data);
         }else{
             this.controlData = new byte[byteLength];
         }

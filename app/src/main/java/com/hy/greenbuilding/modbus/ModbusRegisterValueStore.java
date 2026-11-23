@@ -10,6 +10,7 @@ import java.util.Map;
 public final class ModbusRegisterValueStore {
     private static final ModbusRegisterValueStore INSTANCE = new ModbusRegisterValueStore();
     private final Map<Integer, Integer> values = new HashMap<>();
+    private final Map<Integer, Long> updateTimes = new HashMap<>();
 
     private ModbusRegisterValueStore() {
     }
@@ -23,8 +24,10 @@ public final class ModbusRegisterValueStore {
     }
 
     synchronized void putRange(int startAddress, int[] registerValues) {
+        long now = System.nanoTime();
         for (int index = 0; index < registerValues.length; index++) {
             values.put(startAddress + index, registerValues[index]);
+            updateTimes.put(startAddress + index, now);
         }
         int endAddress = startAddress + registerValues.length - 1;
         if (startAddress <= WaterUnitRegisterMap.STATUS_FAULT_INFO_5_ADDRESS
@@ -36,6 +39,20 @@ public final class ModbusRegisterValueStore {
 
     public synchronized Map<Integer, Integer> snapshot() {
         return Collections.unmodifiableMap(new HashMap<>(values));
+    }
+
+    /** Excludes expired samples so a lost serial link does not report indefinitely frozen data. */
+    public synchronized Map<Integer, Integer> snapshotRecent(long maxAgeMillis) {
+        long now = System.nanoTime();
+        long maxAgeNanos = java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(maxAgeMillis);
+        Map<Integer, Integer> recent = new HashMap<>();
+        for (Map.Entry<Integer, Integer> entry : values.entrySet()) {
+            Long updated = updateTimes.get(entry.getKey());
+            if (updated != null && now - updated <= maxAgeNanos) {
+                recent.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return recent;
     }
 
     public static final class ModbusRegistersUpdatedEvent {

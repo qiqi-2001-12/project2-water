@@ -208,6 +208,10 @@ public class SpDataProcessor {
     }
 
     private void processSpResponse(SpResponse spResponse) {
+        if (isLegacyUpTempStatusDisabled(spResponse.getTermType(), spResponse.getFunctionId())) {
+            // 水系统独占原升温除湿监测通道，旧状态回包不再更新上报缓存。
+            return;
+        }
         if (spResponse.getTermType() == FunctionObject.LOW_TEMP) {
             //低温增焓
             if (spResponse.getFunctionId() == FunctionObject.GET_OUT_STATUS) {
@@ -674,6 +678,9 @@ public class SpDataProcessor {
             if (!mSerialHelper.isOpen() || spCommand == null || isUpdate) {
                 return;
             }
+            if (isLegacyUpTempStatusDisabled(spCommand.getTermType(), spCommand.getFunctionId())) {
+                return;
+            }
             if (!waitForBusQuiet(BUS_QUIET_WAIT_TIMEOUT_MS)) {
                 return;
             }
@@ -836,9 +843,19 @@ public class SpDataProcessor {
         }
     }
 
+    private boolean isLegacyUpTempStatusDisabled(int termType, int functionId) {
+        return ModbusRtuManager.getInstance().isCommunicationEnabled()
+                && termType == FunctionObject.TEMP_RISE
+                && functionId == FunctionObject.UP_GET_OUT_STATUS;
+    }
+
     public void send(SpCommand spCommand) {
         if (spCommand == null) {
 //            Log.i("info", "Null command, skip enqueue");
+            return;
+        }
+        // 包括从旧管理页面发起的轮询，也不得再查询升温除湿外机状态。
+        if (isLegacyUpTempStatusDisabled(spCommand.getTermType(), spCommand.getFunctionId())) {
             return;
         }
 //        Log.d("QueueTest", "入队: " + spCommand.priority);
