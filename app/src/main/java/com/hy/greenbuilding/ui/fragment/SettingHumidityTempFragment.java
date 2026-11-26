@@ -33,6 +33,7 @@ import com.hy.greenbuilding.model.RoomInfo;
 import com.hy.greenbuilding.mqtt.HDTopic;
 import com.hy.greenbuilding.mqtt.MqttUploadManager;
 import com.hy.greenbuilding.modbus.WaterUnitControl;
+import com.hy.greenbuilding.modbus.ModbusRtuManager;
 import com.hy.greenbuilding.protocol.FunctionObject;
 import com.hy.greenbuilding.protocol.ResPonseInfo.CustomDataInfo;
 import com.hy.greenbuilding.protocol.ResPonseInfo.EnvironmentDataInfo;
@@ -259,7 +260,9 @@ public class SettingHumidityTempFragment extends Fragment {
                 }
                 if (!eventMode) {
                     EventBus.getDefault().post(new TempSwitchEvent(isChecked));
-                    WaterUnitControl.setPower(isChecked);
+                    if (isWaterSystemMode()) {
+                        WaterUnitControl.setPower(isChecked);
+                    }
                 } else {
                     compoundButton.setChecked(!isChecked);
                     // 弹出提示 (可选)
@@ -355,6 +358,10 @@ public class SettingHumidityTempFragment extends Fragment {
                 sendCustomCommand();
             }
         }
+    }
+
+    private boolean isWaterSystemMode() {
+        return ModbusRtuManager.getInstance().isCommunicationEnabled();
     }
 
     public void updateTemp(SettingUpdateEvent settingUpdateEvent) {

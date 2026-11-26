@@ -37,6 +37,7 @@ import com.hy.greenbuilding.HyApplication;
 import com.hy.greenbuilding.R;
 import com.hy.greenbuilding.config.SaveControlInfo;
 import com.hy.greenbuilding.event.SetStatusEvent;
+import com.hy.greenbuilding.modbus.ModbusRtuManager;
 import com.hy.greenbuilding.protocol.FunctionObject;
 import com.hy.greenbuilding.protocol.ResPonseInfo.ElectricityMeterInfo;
 import com.hy.greenbuilding.protocol.SpDataProcessor;
@@ -423,6 +424,8 @@ public class ManagerFragment extends Fragment implements CompoundButton.OnChecke
                 termUiType = selectedUiType;
                 // 界面选择独立保存，不依赖主控板应答，也不把界面类型 4 下发。
                 MySpUtil.setParam(getContext(), MySpUtil.OUT_TERM_UI_TYPE, termUiType);
+                ModbusRtuManager.getInstance().setCommunicationEnabled(
+                        selectedUiType == TERM_WATER_UI);
                 if (typeChanged) {
                     termType = selectedTermType;
                     ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);

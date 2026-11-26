@@ -39,7 +39,15 @@ public final class ModbusRtuManager {
 
     /** 仅由后续管理员通信配置页调用；应用启动时始终保持 false。 */
     public void setCommunicationEnabled(boolean communicationEnabled) {
+        if (this.communicationEnabled != communicationEnabled) {
+            WaterUnitControl.resetDesiredState();
+        }
         this.communicationEnabled = communicationEnabled;
+        if (!communicationEnabled) {
+            synchronized (responseLock) {
+                responseLock.notifyAll();
+            }
+        }
     }
 
     public void submit(ModbusRequest request, Callback callback) {
@@ -73,6 +81,10 @@ public final class ModbusRtuManager {
     }
 
     private void execute(ModbusRequest request, Callback callback) {
+        if (!communicationEnabled) {
+            notifyFailure(callback, "Modbus communication is disabled");
+            return;
+        }
         ModbusTransport currentTransport = transport;
         if (currentTransport == null || !currentTransport.beginTransaction(BUS_WAIT_TIMEOUT_MS)) {
             notifyFailure(callback, "Serial bus is busy");
@@ -92,7 +104,8 @@ public final class ModbusRtuManager {
 
             long deadline = SystemClock.elapsedRealtime() + request.timeoutMs;
             synchronized (responseLock) {
-                while (pending.response == null && pending.error == null) {
+                while (pending.response == null && pending.error == null
+                        && communicationEnabled) {
                     long remaining = deadline - SystemClock.elapsedRealtime();
                     if (remaining <= 0) {
                         pending.error = "Modbus response timeout";
@@ -106,6 +119,9 @@ public final class ModbusRtuManager {
                         break;
                     }
                 }
+            }
+            if (pending.error == null && !communicationEnabled) {
+                pending.error = "Modbus communication disabled";
             }
             if (pending.error != null) {
                 notifyFailure(callback, pending.error);

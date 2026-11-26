@@ -23,6 +23,7 @@ import com.hwellyi.smarthome.MainGatewayActivity;
 import com.hy.greenbuilding.R;
 import com.hy.greenbuilding.config.SaveControlInfo;
 import com.hy.greenbuilding.event.SetStatusEvent;
+import com.hy.greenbuilding.modbus.ModbusRtuManager;
 import com.hy.greenbuilding.presenter.BasePresenter;
 import com.hy.greenbuilding.protocol.FunctionObject;
 import com.hy.greenbuilding.protocol.SpDataProcessor;
@@ -249,6 +250,8 @@ public class ManagerActivity extends BaseActivity {
                 termUiType = selectedUiType;
                 // 界面选择独立保存，不依赖主控板应答，也不把界面类型 4 下发。
                 MySpUtil.setParam(ManagerActivity.this, MySpUtil.OUT_TERM_UI_TYPE, termUiType);
+                ModbusRtuManager.getInstance().setCommunicationEnabled(
+                        selectedUiType == TERM_WATER_UI);
                 if (typeChanged) {
                     termType = selectedTermType;
                     ControlCommand controlCommand = new ControlCommand(FunctionObject.SET_OUTDOOR_TYPE);

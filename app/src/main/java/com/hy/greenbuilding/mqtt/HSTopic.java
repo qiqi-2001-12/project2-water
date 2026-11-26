@@ -19,7 +19,8 @@ public class HSTopic {
     /** Same NTC routing as UpTempFragment: zero-based channels 2, 3, 5, 4. */
     public void updateMainControlTemperatures(byte[] status) {
         // 31-byte header, six two-byte NTC readings, two trailing control bytes.
-        if (status == null || status.length < 45) {
+        // 部分水系统主控固件返回43字节：前31字节头部后仍有完整NTC1~NTC6。
+        if (status == null || status.length < 43) {
             return;
         }
         byte[] temperatures = new byte[8];

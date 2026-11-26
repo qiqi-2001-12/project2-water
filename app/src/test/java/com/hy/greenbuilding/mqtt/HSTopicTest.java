@@ -44,6 +44,17 @@ public class HSTopicTest {
     }
 
     @Test
+    public void shorterMainControlStatusStillCarriesAllSixNtcValues() {
+        HSTopic hs = new HSTopic();
+        hs.updateMainControlTemperatures(Arrays.copyOf(mainControlStatus(), 43));
+        byte[] merged = hs.withMainControlTemperatures(new byte[114]);
+        assertEquals(225, word(merged, 5));
+        assertEquals(-53, word(merged, 6));
+        assertEquals(267, word(merged, 7));
+        assertEquals(201, word(merged, 8));
+    }
+
+    @Test
     public void legacyHsKeepsMainControlChannelOrderAndEveryOtherByte() {
         HSTopic hs = new HSTopic();
         byte[] outdoor = new byte[114];
@@ -112,14 +123,14 @@ public class HSTopicTest {
         ByteBuffer.wrap(legacy).putShort(10, (short) 310);
         hs.setHsData(legacy);
         hs.updateMainControlTemperatures(null);
-        hs.updateMainControlTemperatures(new byte[44]);
+        hs.updateMainControlTemperatures(new byte[42]);
         hs.updateTemperatureTopics(hf, hx);
         assertEquals(31, hf.getInTemp());
         assertEquals(310, word(hs.getHsData(), 5));
         byte[] feedback = mainControlStatus();
         hs.updateMainControlTemperatures(feedback);
         Arrays.fill(feedback, (byte) 0);
-        hs.updateMainControlTemperatures(new byte[44]);
+        hs.updateMainControlTemperatures(new byte[42]);
         assertEquals(225, word(hs.getHsData(), 5));
     }
 
@@ -135,7 +146,7 @@ public class HSTopicTest {
             assertEquals(-53, word(topic.getHsData(), 6));
             assertEquals(267, word(topic.getHsData(), 7));
             assertEquals(201, word(topic.getHsData(), 8));
-            new MainControlInfo(new byte[44]);
+            new MainControlInfo(new byte[42]);
             assertEquals(225, word(topic.getHsData(), 5));
         } finally {
             manager.setmHsTopic(previous);

@@ -3,6 +3,8 @@ package com.hy.greenbuilding.ui.fragment;
 import android.app.AlertDialog;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.LayoutInflater;
@@ -42,6 +44,8 @@ public class WaterUnitParameterListFragment extends Fragment {
     private LinearLayout parameterContainer;
     private WaterUnitParameterCatalog.Section section;
     private String keyword = "";
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean renderPending;
 
     public static WaterUnitParameterListFragment newInstance(boolean statusPage, int sectionIndex) {
         WaterUnitParameterListFragment fragment = new WaterUnitParameterListFragment();
@@ -84,15 +88,24 @@ public class WaterUnitParameterListFragment extends Fragment {
 
     @Override
     public void onStop() {
+        mainHandler.removeCallbacksAndMessages(null);
+        renderPending = false;
         EventBus.getDefault().unregister(this);
         super.onStop();
     }
 
     @Subscribe(threadMode = ThreadMode.MAIN)
     public void onModbusRegistersUpdated(ModbusRegisterValueStore.ModbusRegistersUpdatedEvent event) {
-        if (parameterContainer != null) {
-            render();
+        if (parameterContainer == null || renderPending) {
+            return;
         }
+        renderPending = true;
+        mainHandler.postDelayed(() -> {
+            renderPending = false;
+            if (isAdded() && parameterContainer != null) {
+                render();
+            }
+        }, 250L);
     }
 
     private void render() {
@@ -224,6 +237,11 @@ public class WaterUnitParameterListFragment extends Fragment {
             return statusItem || writeOptions.isEmpty() ? "--" : "请选择";
         }
         if ("A01".equals(code)) {
+            Integer power = ModbusRegisterValueStore.getInstance().get(
+                    WaterUnitRegisterMap.CONTROL_POWER_ADDRESS);
+            if (power != null && power == 0) {
+                return "\u5173\u673a";
+            }
             return WaterUnitSystemStatusDecoder.decode(rawValue);
         }
         if (statusItem && isBinaryOutput(code)) {

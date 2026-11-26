@@ -27,6 +27,14 @@ public final class WaterUnitControl {
         setDesiredMode(mode);
     }
 
+    /** Drops targets carried over from another outdoor-unit mode. */
+    static void resetDesiredState() {
+        synchronized (STATE_LOCK) {
+            desiredPower = null;
+            desiredMode = null;
+        }
+    }
+
     /** Re-applies the App's target only when the water unit reports a different value. */
     static void reconcile(int[] values) {
         if (values == null || values.length < 2) {
