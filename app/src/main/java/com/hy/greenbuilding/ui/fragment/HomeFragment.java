@@ -69,7 +69,6 @@ import com.hy.greenbuilding.event.TempSwitchEvent;
 import com.hy.greenbuilding.event.TempSwitchUpdateEvent;
 import com.hy.greenbuilding.event.VersionUpdateEvent;
 import com.hy.greenbuilding.event.WeatherDataEvent;
-import com.hy.greenbuilding.event.WaterUnitStateEvent;
 import com.hy.greenbuilding.model.FanDataInfo;
 import com.hy.greenbuilding.model.FanTypeCount;
 import com.hy.greenbuilding.model.MqttUploadInfo;
@@ -980,12 +979,10 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             }
         }
         sendManualCommand(false);
-        if (isWaterSystemMode()) {
-            if (view.getId() == R.id.ll_heating) {
-                WaterUnitControl.setMode(WaterUnitControl.MODE_HEATING);
-            } else if (view.getId() == R.id.ll_refrigeration) {
-                WaterUnitControl.setMode(WaterUnitControl.MODE_COOLING);
-            }
+        if (view.getId() == R.id.ll_heating) {
+            WaterUnitControl.setMode(WaterUnitControl.MODE_HEATING);
+        } else {
+            WaterUnitControl.setMode(WaterUnitControl.MODE_COOLING);
         }
 
 
@@ -1135,10 +1132,7 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             MySpUtil.setParam(getContext(), MySpUtil.TEMP_SWITCH, event.isChecked());
         }
         mTempSwitch = event.isChecked();
-        // 手动模式下温控开关直接控制水机；自动模式只接受主控板温控结果。
-        if (isWaterSystemMode() && mRunMode != 2) {
-            WaterUnitControl.setPower(event.isChecked());
-        }
+        WaterUnitControl.setPower(event.isChecked());
         Log.e("TAG", "onTempSwitchStatusChange: " + new Gson().toJson(event) + "===========" + circleStatus);
         if (event.isChecked()) {
             //打开调温时，开启内循环
@@ -1159,15 +1153,6 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
     }
 
     //风速按钮点击状态
-    @Subscribe(threadMode = ThreadMode.MAIN)
-    public void onWaterUnitStateUpdate(WaterUnitStateEvent event) {
-        if (!isWaterSystemMode() || event == null) {
-            return;
-        }
-        // 水机实际状态只用于云端/运行状态，不回写温控开关 UI 或其持久化值。
-        hdTopic.setAirSwitch((byte) (event.isPowerOn() ? 1 : 0));
-    }
-
     private boolean fanSpeedClickable(LinearLayout switchType) {
         if (HyApplication.isLocking) {
             ToastUtil.showToast(getActivity(), getString(R.string.device_locked));
@@ -1399,13 +1384,6 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
         switch (type[0]) {
             case 0x01:
                 int tempSwitch = ByteUtils.byteArrayToInt(receiveData, 0, receiveData.length, ByteUtils.Endian.Little);
-                if (isWaterSystemMode()) {
-                    // 自动模式仍由主控板温控结果决定水机是否运行，温控开关 UI 保持原有逻辑。
-                    if (mRunMode == 2) {
-                        WaterUnitControl.setPower(tempSwitch == 1);
-                    }
-                    break;
-                }
                 if (tempSwitch == 0 && mTempSwitch) {
                     EventBus.getDefault().post(new TempSwitchUpdateEvent(false));
                     EventBus.getDefault().post(new TempSwitchEvent(false));
@@ -2679,7 +2657,7 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
                 }
                 if (event.getMode() == 0) {
                     updateAutoButton();
-                    // 自动模式下打开调温开关，水系统也保持原有 UI 逻辑。
+                    //自动模式下打开调温开关
                     if (!mTempSwitch) {
                         EventBus.getDefault().post(new TempSwitchUpdateEvent(true));
                         EventBus.getDefault().post(new TempSwitchEvent(true));
@@ -2784,9 +2762,7 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             MySpUtil.setParam(getActivity(), MySpUtil.MAIN_CONTROL_STATUS, saveJson);//保存主控板数据
             setTempMode(info.tempControlMode(), info.getDefrostStatus(), info.delayProtectStatus());//调温状态显示
 
-            if (!isWaterSystemMode()) {
-                EventBus.getDefault().post(new TempSwitchUpdateEvent(info.getTempControlEnable() == 0 ? false : true));
-            }
+            EventBus.getDefault().post(new TempSwitchUpdateEvent(info.getTempControlEnable() == 0 ? false : true));
 
 
             byte[] bytes = ByteUtils.getBitArray((byte) info.ntcError());
@@ -2803,7 +2779,7 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             Log.e("TAG", "onControlEvent: " + mTempSwitch + "--------" + info.runMode());
             //云端数据上报
             if (info.runMode() == 0) {
-                if (!isWaterSystemMode() && !mTempSwitch) {
+                if (!mTempSwitch) {
                     EventBus.getDefault().post(new TempSwitchUpdateEvent(true));
                     EventBus.getDefault().post(new TempSwitchEvent(true));
                 }
@@ -2910,9 +2886,12 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
     private boolean isDefrost;
 
     private void setTempMode(int mode, int defrost, int delayProtect) {
-        if (!isWaterSystemMode()) {
-            mTempSwitch = mode != 0;
-            hdTopic.setAirSwitch((byte) (mTempSwitch ? 0x01 : 0x00));
+        mTempSwitch = mode == 0 ? false : true;
+        WaterUnitControl.setPower(mTempSwitch);
+        if (mTempSwitch) {
+            hdTopic.setAirSwitch((byte) 0x01);
+        } else {
+            hdTopic.setAirSwitch((byte) 0x00);
         }
         Log.e("TAG", "setTempMode: " + HyApplication.isForceFlu());
         mTermModeView.setVisibility(View.VISIBLE);
@@ -2933,18 +2912,21 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             mTempModeBg.setVisibility(View.GONE);
             mTempModeView.setVisibility(View.INVISIBLE);
         } else if (mode == 1 && !HyApplication.isForceFlu()) {
+            WaterUnitControl.setMode(WaterUnitControl.MODE_COOLING);
             mTempModeBg.setVisibility(View.VISIBLE);
             mTempModeView.setVisibility(View.VISIBLE);
             mTempModeBg.setImageResource(R.drawable.select_refrigeration);
             mTempModeView.setText("制冷");
             hdTopic.setAirMode((byte) 0x00);
         } else if (mode == 2 && !HyApplication.isForceFlu()) {
+            WaterUnitControl.setMode(WaterUnitControl.MODE_HEATING);
             mTempModeBg.setVisibility(View.VISIBLE);
             mTempModeView.setVisibility(View.VISIBLE);
             mTempModeBg.setImageResource(R.drawable.select_heating);
             mTempModeView.setText("制热");
             hdTopic.setAirMode((byte) 0x01);
         } else if (mode == 4 && !HyApplication.isForceFlu()) {
+            WaterUnitControl.setMode(WaterUnitControl.MODE_COOLING);
             mTempModeBg.setVisibility(View.VISIBLE);
             mTempModeView.setVisibility(View.VISIBLE);
             mTempModeBg.setImageResource(R.drawable.select_dehumidification);
@@ -3654,10 +3636,6 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
      * @param changeTimeHours 设定的更换时间（小时）
      * @return 格式为 "XX%" 的字符串，如果数据无效或格式错误则返回 "-"。
      */
-    private boolean isWaterSystemMode() {
-        return ModbusRtuManager.getInstance().isCommunicationEnabled();
-    }
-
     private double calculateRemainingUsage(int useTimeSeconds, int changeTimeHours) {
         if (changeTimeHours == 0) {
             return 0.0;

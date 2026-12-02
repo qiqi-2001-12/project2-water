@@ -18,19 +18,14 @@ import java.util.List;
  *  长度41字节
  */
 public class MainControlInfo {
-    private static final int NTC_START = 31;
-    private static final int NTC_END = 43;
-    private static final int MIN_STATUS_LENGTH = NTC_END;
-    private static final int FULL_STATUS_LENGTH = 45;
     private byte[] controlData;
-
+    private int byteLength = (byte) 0x002D;
     public MainControlInfo(byte[] data){
-        if(data != null && data.length >= MIN_STATUS_LENGTH){
+        if(data != null && data.length >= byteLength){
             this.controlData = data;
-            // 43字节固件已经包含NTC1~NTC6；45字节固件另外包含末尾两个控制字段。
             MqttUploadManager.getInstance().getmHsTopic().updateMainControlTemperatures(data);
         }else{
-            this.controlData = new byte[FULL_STATUS_LENGTH];
+            this.controlData = new byte[byteLength];
         }
     }
     /**
@@ -192,11 +187,7 @@ public class MainControlInfo {
     public String getNtc(){
         // *** 核心修改：将结束索引改为 controlData.length - 1 ***
         // 这样可以排除数组末尾新增的 1 字节字段
-        int end = Math.min(NTC_END, controlData.length);
-        if (controlData.length < MIN_STATUS_LENGTH) {
-            return "[]";
-        }
-        byte[] bytes = Arrays.copyOfRange(controlData, NTC_START, end);
+        byte[] bytes = Arrays.copyOfRange(controlData, 31, controlData.length - 2);
 
         splitBytes(bytes,2);
         return getNTCData();
@@ -207,9 +198,6 @@ public class MainControlInfo {
      */
     public int newControlField(){
         // 起始索引：数组的倒数第二个位置（即新字段的起始位置）
-        if (controlData.length < 45) {
-            return 0;
-        }
         int startIndex = controlData.length - 2;
         // 结束索引：数组的最后一个位置 (不包含)
         int endIndex = controlData.length - 1;
@@ -223,10 +211,6 @@ public class MainControlInfo {
      * 温控使能状态（最后 1 个字节）
      */
     public int getTempControlEnable() {
-        // 43字节变体没有末尾控制字段。
-        if (controlData.length < 45) {
-            return 0;
-        }
         // 索引位置为最后一个字节
         byte[] bytes = Arrays.copyOfRange(controlData, controlData.length - 1, controlData.length);
         return ByteUtils.byteArrayToInt(bytes, 0, bytes.length);

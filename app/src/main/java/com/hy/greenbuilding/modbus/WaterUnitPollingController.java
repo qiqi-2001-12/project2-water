@@ -1,12 +1,6 @@
 package com.hy.greenbuilding.modbus;
 
-import android.os.SystemClock;
-
 import com.orhanobut.logger.Logger;
-
-import com.hy.greenbuilding.event.WaterUnitStateEvent;
-
-import org.greenrobot.eventbus.EventBus;
 
 import java.util.List;
 import java.util.concurrent.Executors;
@@ -22,12 +16,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class WaterUnitPollingController {
     private static final WaterUnitPollingController INSTANCE = new WaterUnitPollingController();
     private static final long STATUS_POLL_INTERVAL_MS = 3000L;
+    private static final long SETTINGS_POLL_INTERVAL_MS = 60000L;
 
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
     private final AtomicBoolean statusReading = new AtomicBoolean(false);
     private final AtomicBoolean settingsReading = new AtomicBoolean(false);
-    private final AtomicInteger statusFailureStreak = new AtomicInteger();
-    private volatile long nextStatusPollAt;
     private volatile boolean started;
 
     private WaterUnitPollingController() {
@@ -44,8 +37,11 @@ public final class WaterUnitPollingController {
         }
         started = true;
         // Queue the complete initial settings snapshot before periodic status traffic begins.
+        readSettings();
         scheduler.scheduleWithFixedDelay(this::readStatusCycle, 500L,
                 STATUS_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        scheduler.scheduleWithFixedDelay(this::readSettings, SETTINGS_POLL_INTERVAL_MS,
+                SETTINGS_POLL_INTERVAL_MS, TimeUnit.MILLISECONDS);
     }
 
     /**
@@ -66,23 +62,17 @@ public final class WaterUnitPollingController {
     }
 
     private void readStatusCycle() {
-        long now = SystemClock.elapsedRealtime();
-        if (now < nextStatusPollAt
-                || !ModbusRtuManager.getInstance().isCommunicationEnabled()
+        if (!ModbusRtuManager.getInstance().isCommunicationEnabled()
                 || !statusReading.compareAndSet(false, true)) {
             return;
         }
-        readControlState(new AtomicInteger());
+        readControlState();
     }
 
-    private void readStatusBlock(final int index, final AtomicInteger failures) {
-        if (!ModbusRtuManager.getInstance().isCommunicationEnabled()) {
-            finishStatusCycle(failures);
-            return;
-        }
+    private void readStatusBlock(final int index) {
         List<WaterUnitRegisterMap.RegisterBlock> blocks = WaterUnitRegisterMap.getStatusPollBlocks();
         if (index >= blocks.size()) {
-            finishStatusCycle(failures);
+            statusReading.set(false);
             return;
         }
         WaterUnitRegisterMap.RegisterBlock block = blocks.get(index);
@@ -91,64 +81,38 @@ public final class WaterUnitPollingController {
                 new ModbusRtuManager.Callback() {
                     @Override
                     public void onSuccess(ModbusResponse response) {
-                        readStatusBlock(index + 1, failures);
+                        readStatusBlock(index + 1);
                     }
 
                     @Override
                     public void onFailure(String message) {
-                        failures.incrementAndGet();
                         Logger.d("Water unit status block " + block.startAddress + "-"
                                 + (block.startAddress + block.quantity - 1) + " failed: " + message);
-                        readStatusBlock(index + 1, failures);
+                        readStatusBlock(index + 1);
                     }
         });
     }
 
-    private void readControlState(final AtomicInteger failures) {
-        if (!ModbusRtuManager.getInstance().isCommunicationEnabled()) {
-            finishStatusCycle(failures);
-            return;
-        }
+    private void readControlState() {
         ModbusRtuManager.getInstance().submit(ModbusRequest.read(
                 ModbusFunction.READ_HOLDING_REGISTERS,
                 WaterUnitRegisterMap.CONTROL_POWER_ADDRESS, 2),
                 new ModbusRtuManager.Callback() {
                     @Override
                     public void onSuccess(ModbusResponse response) {
-                        if (response.registerValues != null && response.registerValues.length >= 2) {
-                            EventBus.getDefault().post(new WaterUnitStateEvent(
-                                    response.registerValues[0], response.registerValues[1]));
-                        }
                         WaterUnitControl.reconcile(response.registerValues);
-                        readStatusBlock(0, failures);
+                        readStatusBlock(0);
                     }
 
                     @Override
                     public void onFailure(String message) {
-                        failures.incrementAndGet();
-                        readStatusBlock(0, failures);
+                        readStatusBlock(0);
                     }
                 });
     }
 
-    private void finishStatusCycle(AtomicInteger failures) {
-        statusReading.set(false);
-        if (failures.get() == 0) {
-            statusFailureStreak.set(0);
-            nextStatusPollAt = 0L;
-            return;
-        }
-        int streak = Math.min(statusFailureStreak.incrementAndGet(), 4);
-        long backoff = Math.min(30000L, 3000L * (1L << (streak - 1)));
-        nextStatusPollAt = SystemClock.elapsedRealtime() + backoff;
-    }
-
     private void readSettingsBlock(final WaterUnitRegisterMap.RegisterBlock block,
                                    final SettingsReadSession session) {
-        if (!ModbusRtuManager.getInstance().isCommunicationEnabled()) {
-            settingsReading.set(false);
-            return;
-        }
         ModbusRtuManager.getInstance().submit(ModbusRequest.read(
                 ModbusFunction.READ_HOLDING_REGISTERS, block.startAddress, block.quantity),
                 new ModbusRtuManager.Callback() {
@@ -175,10 +139,6 @@ public final class WaterUnitPollingController {
 
     private void readSettingsRegister(final WaterUnitRegisterMap.RegisterBlock block,
                                       final int offset, final SettingsReadSession session) {
-        if (!ModbusRtuManager.getInstance().isCommunicationEnabled()) {
-            settingsReading.set(false);
-            return;
-        }
         if (offset >= block.quantity) {
             session.completeBlock();
             return;

@@ -12,7 +12,6 @@ import com.hy.greenbuilding.modbus.ModbusRtuManager;
 import com.hy.greenbuilding.modbus.WaterUnitFaultHistoryStore;
 import com.hy.greenbuilding.modbus.WaterUnitPollingController;
 import com.hy.greenbuilding.utils.Hex;
-import com.hy.greenbuilding.utils.MySpUtil;
 import com.hy.greenbuilding.utils.OtherExceptionsHandler;
 import com.orhanobut.logger.AndroidLogAdapter;
 import com.orhanobut.logger.DiskLogAdapter;
@@ -26,7 +25,6 @@ import java.util.Map;
 
 
 public class HyApplication extends Application {
-    private static final int WATER_SYSTEM_UI_TYPE = 4;
     private boolean DEBUG = false;
     private static boolean isFlu;
     private static byte[] ntcError;//NTC故障
@@ -66,10 +64,7 @@ public class HyApplication extends Application {
         // 新水机通讯须由后续管理员配置页显式开启，应用启动时绝不主动轮询或写入。
         // ModbusSlave 联调阶段：允许水机状态自动轮询。
         // 真实水机接入转换器后保持主控侧 115200/8N1，由转换器转换为从站侧 9600/8N1。
-        int savedUiType = ((Number) MySpUtil.getParam(
-                this, MySpUtil.OUT_TERM_UI_TYPE, 0)).intValue();
-        ModbusRtuManager.getInstance().setCommunicationEnabled(
-                savedUiType == WATER_SYSTEM_UI_TYPE);
+        ModbusRtuManager.getInstance().setCommunicationEnabled(true);
         WaterUnitPollingController.getInstance().start();
         OtherExceptionsHandler.getInstance().init(this);
 
