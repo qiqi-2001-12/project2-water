@@ -3062,9 +3062,9 @@ public class HomeFragment extends Fragment implements IGetMessageCallBack, Setti
             uploadInfo.setDevice_addr(address);
         }
         uploadInfo.setApp_version(PackageUtil.getVersion(getActivity()));
-        uploadInfo.setClient_id("hy_1_" + PackageUtil.getSerialNumber());
+        uploadInfo.setClient_id(PackageUtil.getMacClientId());
         uploadInfo.setControl_version(version);
-        uploadInfo.setDevice_code(PackageUtil.getSerialNumber());
+        uploadInfo.setDevice_code(PackageUtil.getMAC());
         uploadInfo.setSerial("001|" + "00" + type);
         uploadInfo.setDevice_type(1);
         uploadInfo.setTimestamp(StringUtils.simpleDateFormat.format(new Date()));

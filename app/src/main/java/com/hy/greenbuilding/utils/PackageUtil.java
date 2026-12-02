@@ -88,6 +88,13 @@ public class PackageUtil {
         return  ethernetMacAddress;
     }
     /**
+     * OTA/MQTT 使用的客户端 ID：hy_1_ 后拼接设备 MAC。
+     */
+    public static String getMacClientId() {
+        return "hy_1_" + getMAC();
+    }
+
+    /**
      * 检查网络是否可用
      *
      * @param paramContext

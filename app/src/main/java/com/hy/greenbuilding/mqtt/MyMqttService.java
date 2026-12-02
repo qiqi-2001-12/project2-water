@@ -71,7 +71,7 @@ import javax.net.ssl.X509TrustManager;
 
 
 public class MyMqttService extends Service {
-    private static String mClientId = "hy_1_" + PackageUtil.getSerialNumber();
+    private static String mClientId = PackageUtil.getMacClientId();
     private static IGetMessageCallBack IGetMessageCallBack;
     private static Context mContext;
     //ota服务器
@@ -126,7 +126,7 @@ public class MyMqttService extends Service {
     private void initMqtt() {
         String uri = host;
         try {
-            client = new MqttClient(uri, "hy_1_" + PackageUtil.getSerialNumber(), new MemoryPersistence());
+            client = new MqttClient(uri, PackageUtil.getMacClientId(), new MemoryPersistence());
         } catch (MqttException e) {
             Log.e("service", "create ota mqtt client failed", e);
         }
@@ -146,7 +146,7 @@ public class MyMqttService extends Service {
     private void initGreenMqtt() {
         String uri = host_green;
         try {
-            client_green = new MqttClient(uri, "hy_1_" + PackageUtil.getSerialNumber(), new MemoryPersistence());
+            client_green = new MqttClient(uri, PackageUtil.getMacClientId(), new MemoryPersistence());
         } catch (MqttException e) {
             Log.e("service", "create green mqtt client failed", e);
         }
@@ -241,9 +241,9 @@ public class MyMqttService extends Service {
                 uploadInfo.setDevice_addr(address);
             }
             uploadInfo.setApp_version(PackageUtil.getVersion(mContext));
-            uploadInfo.setClient_id("hy_1_" + PackageUtil.getSerialNumber());
+            uploadInfo.setClient_id(PackageUtil.getMacClientId());
             uploadInfo.setControl_version(HyApplication.getControlVersion());
-            uploadInfo.setDevice_code(PackageUtil.getSerialNumber());
+            uploadInfo.setDevice_code(PackageUtil.getMAC());
             uploadInfo.setDevice_type(1);
             uploadInfo.setTimestamp(StringUtils.simpleDateFormat.format(new Date()));
             uploadInfo.setVendor_id("1");
@@ -522,7 +522,7 @@ public class MyMqttService extends Service {
                 if (topic != null && topic.contains("status_change_notify")) {
                 //启用/禁用
                 MqttStatusResponseInfo info = new Gson().fromJson(str1, MqttStatusResponseInfo.class);
-                if (info != null && PackageUtil.getSerialNumber().equals(info.getDevice_code())) {
+                if (info != null && PackageUtil.getMAC().equals(info.getDevice_code())) {
                     if (info.getStatus() == 0) {
                         if (IGetMessageCallBack != null) {
                             IGetMessageCallBack.sendOtaStatus(true);

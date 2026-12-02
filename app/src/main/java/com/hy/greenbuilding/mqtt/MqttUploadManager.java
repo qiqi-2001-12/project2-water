@@ -103,7 +103,7 @@ public class MqttUploadManager {
             hdData = mHDTopic.getBytes();
             Log.i("info", "send length -HD--" + hdData.length);
             try {
-                MyMqttService.publishGreen(hdData, "hy_1_" + PackageUtil.getSerialNumber(), "HD");
+                MyMqttService.publishGreen(hdData, PackageUtil.getMacClientId(), "HD");
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -111,7 +111,7 @@ public class MqttUploadManager {
             heData = mHETopic.getBytes();
             Log.i("info", Hex.bytesToHexString(heData) + "----send length -HE--" + heData.length);
             try {
-                MyMqttService.publishGreen(heData, "hy_1_" + PackageUtil.getSerialNumber(), "HE");
+                MyMqttService.publishGreen(heData, PackageUtil.getMacClientId(), "HE");
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -123,7 +123,7 @@ public class MqttUploadManager {
             hfData = mHFTopic.getBytes();
             Log.i("info", "send length -HF--" + hfData.length);
             try {
-                MyMqttService.publishGreen(hfData, "hy_1_" + PackageUtil.getSerialNumber(), "HF");
+                MyMqttService.publishGreen(hfData, PackageUtil.getMacClientId(), "HF");
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -131,7 +131,7 @@ public class MqttUploadManager {
             MyMqttService.sendDataToServer();
             hxData = mHxTopic.getBytes();
             try {
-                MyMqttService.publishGreen(hxData, "hy_1_" + PackageUtil.getSerialNumber(), "HX");
+                MyMqttService.publishGreen(hxData, PackageUtil.getMacClientId(), "HX");
             } catch (Exception e) {
                 e.printStackTrace();
             }
@@ -145,7 +145,7 @@ public class MqttUploadManager {
             }
             Log.i("info", "send length -HS--" + hsData.length);
             try {
-                MyMqttService.publishGreen(hsData, "hy_1_" + PackageUtil.getSerialNumber(), "HS");
+                MyMqttService.publishGreen(hsData, PackageUtil.getMacClientId(), "HS");
             } catch (Exception e) {
                 e.printStackTrace();
             }
